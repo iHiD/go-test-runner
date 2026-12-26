@@ -99,6 +99,38 @@ func main() {
 	assert.Empty(t, run.calls())
 }
 
+func TestBuild_AnnouncesItsFeaturesAndLeavesTheProgram(t *testing.T) {
+	input_dir := t.TempDir()
+	require.NoError(t, os.CopyFS(input_dir, os.DirFS(filepath.Join("testdata", "maze"))))
+
+	build := fakeCaller{}.start(t, buildProgramExe, input_dir)
+
+	assert.Equal(t, 0, build.exitCode)
+	assert.Equal(t, []string{"@launched\t0\t" + `{"features":{"tests":["results_per_test","task_ids"],"programs":["stdout","structured_errors"]}}`}, build.lines)
+	assert.FileExists(t, filepath.Join(input_dir, "program"))
+}
+
+func TestRun_OneBuildServesSeveralRuns(t *testing.T) {
+	input_dir := t.TempDir()
+	require.NoError(t, os.CopyFS(input_dir, os.DirFS(filepath.Join("testdata", "maze"))))
+	require.Equal(t, 0, fakeCaller{}.start(t, buildProgramExe, input_dir).exitCode)
+	require.NoError(t, os.Remove(filepath.Join(input_dir, "main.go")))
+
+	for range 2 {
+		run := fakeCaller{}.start(t, runProgramExe, input_dir)
+
+		assert.Equal(t, 0, run.exitCode)
+		assert.Equal(t, []string{"program_started\t0", "move\t4", "move\t5", "turn_left\t6", "move\t7"}, run.calls())
+	}
+}
+
+func TestRun_ProgramThatWasNotBuilt(t *testing.T) {
+	run := fakeCaller{}.start(t, runProgramExe, t.TempDir())
+
+	assert.Equal(t, 1, run.exitCode)
+	assert.Contains(t, run.stderr, "Run bin/build-program.sh first")
+}
+
 func TestRun_StoppedProgram(t *testing.T) {
 	caller := fakeCaller{stopOn: "move"}
 	run := caller.runCode(t, `package main

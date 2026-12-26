@@ -19,17 +19,20 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-var runProgramExe string
+var buildProgramExe, runProgramExe string
 
 func TestMain(m *testing.M) {
 	dir, err := os.MkdirTemp("", "run-program-test")
 	if err != nil {
 		panic(err)
 	}
+	buildProgramExe = filepath.Join(dir, "build-program")
 	runProgramExe = filepath.Join(dir, "run-program")
-	output, err := exec.Command("go", "build", "-o", runProgramExe, "../cmd/run-program").CombinedOutput()
-	if err != nil {
-		panic(fmt.Sprintf("failed to build run-program: %s %s", err, output))
+	for exe, pkg := range map[string]string{buildProgramExe: "../cmd/build-program", runProgramExe: "../cmd/run-program"} {
+		output, err := exec.Command("go", "build", "-o", exe, pkg).CombinedOutput()
+		if err != nil {
+			panic(fmt.Sprintf("failed to build %s: %s %s", pkg, err, output))
+		}
 	}
 
 	exc := m.Run()
@@ -37,8 +40,8 @@ func TestMain(m *testing.M) {
 	os.Exit(exc)
 }
 
-// fakeCaller stands in for the caller of bin/run-program.sh: it makes the two pipes,
-// starts the program, and answers each call as the test asks it to.
+// fakeCaller stands in for the caller of bin/build-program.sh and bin/run-program.sh:
+// it makes the two pipes, builds the program, runs it, and answers each call as the test asks it to.
 type fakeCaller struct {
 	replies map[string][]string
 	// stopOn names a call. The caller stops the program shortly after it answers that call.
@@ -97,7 +100,15 @@ func (c fakeCaller) runCode(t *testing.T, code string) programRun {
 	return c.run(t, input_dir)
 }
 
+// run builds the program in input_dir and, if that works, runs it once.
 func (c fakeCaller) run(t *testing.T, input_dir string) programRun {
+	if build := c.start(t, buildProgramExe, input_dir); build.exitCode != 0 {
+		return build
+	}
+	return c.start(t, runProgramExe, input_dir)
+}
+
+func (c fakeCaller) start(t *testing.T, exe string, input_dir string) programRun {
 	dir := t.TempDir()
 	calls_path := filepath.Join(dir, "calls")
 	replies_path := filepath.Join(dir, "replies")
@@ -105,7 +116,7 @@ func (c fakeCaller) run(t *testing.T, input_dir string) programRun {
 	require.NoError(t, syscall.Mkfifo(replies_path, 0600))
 
 	var stdout, stderr bytes.Buffer
-	cmd := exec.Command(runProgramExe, input_dir)
+	cmd := exec.Command(exe, input_dir)
 	cmd.Env = append(os.Environ(), "INTEROP_CALLS="+calls_path, "INTEROP_REPLIES="+replies_path)
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
