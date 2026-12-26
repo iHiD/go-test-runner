@@ -32,3 +32,9 @@ func (e *events) record(eventType string, line int, data any) {
 	}
 	_, _ = fmt.Fprintf(e.calls, "@%s\t%d\t%s\n", eventType, line, encoded)
 }
+
+func (e *events) recordError(programErr *programError) {
+	if programErr != nil {
+		e.record("error", programErr.StartLine, programErr)
+	}
+}
