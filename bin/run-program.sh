@@ -1,7 +1,7 @@
 #!/bin/sh
 
 # Arguments:
-# $1: `input_dir` - the path containing the program to run
+# $1: `input_dir` - the path containing the program to run, already built by build-program.sh
 
 # The caller sets INTEROP_CALLS and INTEROP_REPLIES to the paths of its two pipes.
 

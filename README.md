@@ -231,25 +231,30 @@ The runner can also run a student's program once, connected to a caller on the o
 The program calls functions from a small library, each call goes to the caller over one pipe, and the reply comes back over the other.
 The caller decides what each call does.
 
-`./bin/run-program.sh $PATH_TO_FILES` builds the `main` package in `$PATH_TO_FILES` with `go build` and runs it.
-The folder needs a `go.mod` file.
-The caller sets two environment variables before it starts the script:
+A caller that runs one program several times builds it once, so building and running are two scripts:
+
+- `./bin/build-program.sh $PATH_TO_FILES` builds the `main` package in `$PATH_TO_FILES` with `go build`, and leaves the program in that folder as `program`.
+  The folder needs a `go.mod` file.
+- `./bin/run-program.sh $PATH_TO_FILES` runs that program once.
+  The caller can run it as many times as it wants after one build.
+
+The caller sets two environment variables before it starts either script:
 
 - `INTEROP_CALLS` is the path of the pipe to which the program writes its calls.
 - `INTEROP_REPLIES` is the path of the pipe from which the program reads the reply to each call.
 
-The script runs the `run-program` command ([cmd/run-program](cmd/run-program)), which calls `programrunner.Run`.
-The program's output, error output and exit code are the same as when it is built and run by hand.
-If the program doesn't compile, the error output and the exit code are those of `go build`.
+The scripts run the `build-program` and `run-program` commands ([cmd/build-program](cmd/build-program), [cmd/run-program](cmd/run-program)), which call `programrunner.Build` and `programrunner.Run`.
+The output, error output and exit code of `build-program.sh` are those of `go build`, so a program that doesn't compile gives an exit code other than 0.
+The program's output, error output and exit code are the same as when it is run by hand.
 If the caller sends `TERM` or `INT` to `run-program`, it passes the signal on to the program.
 If a signal ends the program, `run-program` exits with 128 plus the signal's number.
 
-`run-program` can also send events to the caller on the calls pipe.
+Both commands can also send events to the caller on the calls pipe.
 An event is one line: `@`, the event's type, a tab, a line number of the student's file (0 when there is none), and optionally a tab and a JSON object.
 An event gets no reply.
 Events and calls share one pipe, so the caller reads them in the order they happened.
 
-It sends one event before it builds the program, which lists the features the runner supports:
+Each command starts with one event, which lists the features the runner supports:
 
 ```
 @launched	0	{"features":{"tests":["results_per_test","task_ids"],"programs":["stdout"]}}

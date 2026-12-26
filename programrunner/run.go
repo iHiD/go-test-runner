@@ -20,7 +20,22 @@ type featureList struct {
 	Programs []string `json:"programs"`
 }
 
-// Run builds the program in input_dir, runs it once and returns its exit code.
+// A caller builds a program once and may run it many times, so the build
+// leaves the program in input_dir, where each run finds it.
+const programName = "program"
+
+// Build builds the program in input_dir and returns the exit code of go build.
+func Build(input_dir string) int {
+	events, err := openEvents()
+	if err != nil {
+		log.Fatalf("failed to open the pipes: %s", err)
+	}
+	events.record("launched", 0, map[string]any{"features": features})
+
+	return build(input_dir, filepath.Join(input_dir, programName))
+}
+
+// Run runs the program that Build left in input_dir once and returns its exit code.
 func Run(input_dir string) int {
 	events, err := openEvents()
 	if err != nil {
@@ -28,15 +43,12 @@ func Run(input_dir string) int {
 	}
 	events.record("launched", 0, map[string]any{"features": features})
 
-	build_dir, err := os.MkdirTemp("", "run-program")
+	program, err := filepath.Abs(filepath.Join(input_dir, programName))
 	if err != nil {
-		log.Fatalf("failed to create a directory for the build: %s", err)
+		log.Fatalf("failed to find input_dir: %s", err)
 	}
-	defer func() { _ = os.RemoveAll(build_dir) }()
-
-	program := filepath.Join(build_dir, "program")
-	if exc := build(input_dir, program); exc != 0 {
-		return exc
+	if _, err := os.Stat(program); err != nil {
+		log.Fatalf("%s has no built program. Run bin/build-program.sh first.", input_dir)
 	}
 	return run(input_dir, program)
 }
