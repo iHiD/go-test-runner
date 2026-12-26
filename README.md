@@ -225,6 +225,41 @@ Otherwise no task ids will be set at all.
 
 Finding the task id is robust again other comments before or after or in the same line as the `testRunnerTaskID` comment, see the [conditionals-with-task-ids test file][task-id-comments-examples] for examples.
 
+## Running a program
+
+The runner can also run a student's program once, connected to a caller on the other end of two named pipes.
+The program calls functions from a small library, each call goes to the caller over one pipe, and the reply comes back over the other.
+The caller decides what each call does.
+
+`./bin/run-program.sh $PATH_TO_FILES` builds the `main` package in `$PATH_TO_FILES` with `go build` and runs it.
+The folder needs a `go.mod` file.
+The caller sets two environment variables before it starts the script:
+
+- `INTEROP_CALLS` is the path of the pipe to which the program writes its calls.
+- `INTEROP_REPLIES` is the path of the pipe from which the program reads the reply to each call.
+
+The script runs the `run-program` command ([cmd/run-program](cmd/run-program)), which calls `programrunner.Run`.
+The program's output, error output and exit code are the same as when it is built and run by hand.
+If the program doesn't compile, the error output and the exit code are those of `go build`.
+If the caller sends `TERM` or `INT` to `run-program`, it passes the signal on to the program.
+If a signal ends the program, `run-program` exits with 128 plus the signal's number.
+
+`run-program` can also send events to the caller on the calls pipe.
+An event is one line: `@`, the event's type, a tab, a line number of the student's file (0 when there is none), and optionally a tab and a JSON object.
+An event gets no reply.
+Events and calls share one pipe, so the caller reads them in the order they happened.
+
+It sends one event before it builds the program, which lists the features it supports:
+
+```
+@launched	0	{"features":[]}
+```
+
+[programrunner/testdata/maze](programrunner/testdata/maze) holds an example: a maze library, the Go layer that sends its calls, and a solution.
+The library and that layer come from the caller's side, and are only here for the tests.
+The fake caller in [programrunner/fake_caller_test.go](programrunner/fake_caller_test.go) stands in for the caller in the tests.
+Named pipes are made with `mkfifo`, so these tests are skipped on Windows.
+
 ## Known limitations
 
 Besides what is mentioned in the open issues, the test runner has the following limitations currently.
