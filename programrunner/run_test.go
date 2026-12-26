@@ -22,7 +22,7 @@ func TestRun_AnnouncesItsFeaturesFirst(t *testing.T) {
 	run := fakeCaller{}.runCode(t, "")
 
 	require.NotEmpty(t, run.lines)
-	assert.Regexp(t, `^@launched\t0\t\{"features":\[.*\]\}$`, run.lines[0])
+	assert.Equal(t, "@launched\t0\t"+`{"features":{"tests":["results_per_test","task_ids"],"programs":["stdout"]}}`, run.lines[0])
 }
 
 func TestRun_RepliesReachTheProgram(t *testing.T) {

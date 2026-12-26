@@ -9,7 +9,16 @@ import (
 	"syscall"
 )
 
-var features = []string{}
+// The test results in results.json have version 3, which is results per test with task ids.
+var features = featureList{
+	Tests:    []string{"results_per_test", "task_ids"},
+	Programs: []string{"stdout"},
+}
+
+type featureList struct {
+	Tests    []string `json:"tests"`
+	Programs []string `json:"programs"`
+}
 
 // Run builds the program in input_dir, runs it once and returns its exit code.
 func Run(input_dir string) int {

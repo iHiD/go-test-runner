@@ -249,11 +249,16 @@ An event is one line: `@`, the event's type, a tab, a line number of the student
 An event gets no reply.
 Events and calls share one pipe, so the caller reads them in the order they happened.
 
-It sends one event before it builds the program, which lists the features it supports:
+It sends one event before it builds the program, which lists the features the runner supports:
 
 ```
-@launched	0	{"features":[]}
+@launched	0	{"features":{"tests":["results_per_test","task_ids"],"programs":["stdout"]}}
 ```
+
+The list is the same on every run.
+`tests` holds the features of a test run, which are the ones that version 3 of `results.json` stands for.
+`programs` holds the features of a program run.
+`stdout` means that what the program prints reaches the caller unchanged.
 
 [programrunner/testdata/maze](programrunner/testdata/maze) holds an example: a maze library, the Go layer that sends its calls, and a solution.
 The library and that layer come from the caller's side, and are only here for the tests.
