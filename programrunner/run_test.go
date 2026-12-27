@@ -15,7 +15,7 @@ func TestRun_CallsReachTheCallerWithTheirLines(t *testing.T) {
 	run := fakeCaller{}.runCode(t, "")
 
 	assert.Equal(t, 0, run.exitCode)
-	assert.Equal(t, []string{"program_started\t0", "move\t4", "move\t5", "turn_left\t6", "move\t7"}, run.calls())
+	assert.Equal(t, []string{"program_started\t0", "move\t6", "move\t7", "turn_left\t8", "move\t9"}, run.calls())
 }
 
 func TestRun_AnnouncesItsFeaturesFirst(t *testing.T) {
@@ -29,18 +29,22 @@ func TestRun_RepliesReachTheProgram(t *testing.T) {
 	caller := fakeCaller{replies: map[string][]string{"can_move": {"ok\ttrue", "ok\ttrue", "ok\tfalse"}}}
 	run := caller.runCode(t, `package main
 
-import "fmt"
+import (
+	"fmt"
+
+	"solution/maze"
+)
 
 func main() {
-	for canMove() {
-		move()
+	for maze.CanMove() {
+		maze.Move()
 	}
 	fmt.Println("Done")
 }
 `)
 
 	assert.Equal(t, 0, run.exitCode)
-	assert.Equal(t, []string{"program_started\t0", "can_move\t6", "move\t7", "can_move\t6", "move\t7", "can_move\t6"}, run.calls())
+	assert.Equal(t, []string{"program_started\t0", "can_move\t10", "move\t11", "can_move\t10", "move\t11", "can_move\t10"}, run.calls())
 	assert.Equal(t, "Done\n", run.stdout)
 }
 
@@ -49,7 +53,7 @@ func TestRun_FailedCallStopsTheProgram(t *testing.T) {
 	run := caller.runCode(t, "")
 
 	assert.Equal(t, 1, run.exitCode)
-	assert.Equal(t, []string{"program_started\t0", "move\t4"}, run.calls())
+	assert.Equal(t, []string{"program_started\t0", "move\t6"}, run.calls())
 }
 
 func TestRun_ProgramThatNeverOpensThePipes(t *testing.T) {
@@ -74,16 +78,20 @@ func main() {
 func TestRun_ExitCode(t *testing.T) {
 	run := fakeCaller{}.runCode(t, `package main
 
-import "os"
+import (
+	"os"
+
+	"solution/maze"
+)
 
 func main() {
-	move()
+	maze.Move()
 	os.Exit(3)
 }
 `)
 
 	assert.Equal(t, 3, run.exitCode)
-	assert.Equal(t, []string{"program_started\t0", "move\t6"}, run.calls())
+	assert.Equal(t, []string{"program_started\t0", "move\t10"}, run.calls())
 }
 
 func TestRun_CompileError(t *testing.T) {
@@ -120,7 +128,7 @@ func TestRun_OneBuildServesSeveralRuns(t *testing.T) {
 		run := fakeCaller{}.start(t, runProgramExe, input_dir)
 
 		assert.Equal(t, 0, run.exitCode)
-		assert.Equal(t, []string{"program_started\t0", "move\t4", "move\t5", "turn_left\t6", "move\t7"}, run.calls())
+		assert.Equal(t, []string{"program_started\t0", "move\t6", "move\t7", "turn_left\t8", "move\t9"}, run.calls())
 	}
 }
 
@@ -135,13 +143,15 @@ func TestRun_StoppedProgram(t *testing.T) {
 	caller := fakeCaller{stopOn: "move"}
 	run := caller.runCode(t, `package main
 
+import "solution/maze"
+
 func main() {
-	move()
+	maze.Move()
 	for {
 	}
 }
 `)
 
 	assert.Equal(t, 143, run.exitCode)
-	assert.Equal(t, []string{"program_started\t0", "move\t4"}, run.calls())
+	assert.Equal(t, []string{"program_started\t0", "move\t6"}, run.calls())
 }

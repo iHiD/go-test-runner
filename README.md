@@ -325,6 +325,7 @@ On Linux, the kernel kills the program if `run-program` dies first.
 A program that calls `os.Exit`, or that the library stops after a failed call, sends no error.
 
 [programrunner/testdata/maze](programrunner/testdata/maze) holds an example: a maze library, the Go layer that sends its calls, and a solution.
+The library is a package of its own, `maze`, so the solution calls `maze.Move()`.
 The library and that layer come from the caller's side, and are only here for the tests.
 The fake caller in [programrunner/fake_caller_test.go](programrunner/fake_caller_test.go) stands in for the caller in the tests.
 Named pipes are made with `mkfifo`, so these tests are skipped on Windows.

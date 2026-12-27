@@ -1,17 +1,17 @@
-package main
+package maze
 
-func move() {
+func Move() {
 	execInterop("move")
 }
 
-func turnLeft() {
+func TurnLeft() {
 	execInterop("turn_left")
 }
 
-func turnRight() {
+func TurnRight() {
 	execInterop("turn_right")
 }
 
-func canMove() bool {
+func CanMove() bool {
 	return execInterop("can_move") == "true"
 }
