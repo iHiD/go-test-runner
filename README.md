@@ -225,6 +225,57 @@ Otherwise no task ids will be set at all.
 
 Finding the task id is robust again other comments before or after or in the same line as the `testRunnerTaskID` comment, see the [conditionals-with-task-ids test file][task-id-comments-examples] for examples.
 
+## Running a program
+
+The runner can also run a student's program once, connected to a caller on the other end of two named pipes.
+The program calls functions from a small library, each call goes to the caller over one pipe, and the reply comes back over the other.
+The caller decides what each call does.
+
+A caller that runs one program several times builds it once, so building and running are two scripts:
+
+- `./bin/build-program.sh $PATH_TO_FILES` builds the `main` package in `$PATH_TO_FILES` with `go build`, and leaves the program in that folder as `program`.
+  The folder needs a `go.mod` file.
+- `./bin/run-program.sh $PATH_TO_FILES` runs that program once.
+  The caller can run it as many times as it wants after one build.
+
+The caller sets two environment variables before it starts either script:
+
+- `INTEROP_CALLS` is the path of the pipe to which the program writes its calls.
+- `INTEROP_REPLIES` is the path of the pipe from which the program reads the reply to each call.
+
+The scripts run the `build-program` and `run-program` commands ([cmd/build-program](cmd/build-program), [cmd/run-program](cmd/run-program)), which call `programrunner.Build` and `programrunner.Run`.
+The output, error output and exit code of `build-program.sh` are those of `go build`, so a program that doesn't compile gives an exit code other than 0.
+The program's output, error output and exit code are the same as when it is run by hand.
+If the caller sends `TERM` or `INT` to `run-program`, it passes the signal on to the program.
+If a signal ends the program, `run-program` exits with 128 plus the signal's number.
+
+Everything on the calls pipe is one line of fields with a tab between them.
+Inside a field, a tab is written `\t`, a new line `\n`, a carriage return `\r` and a backslash `\\`.
+That covers a call's arguments and the value in its reply too.
+
+Both commands can also send events to the caller on the calls pipe.
+An event is a line that starts with `@` and the event's name, followed by the event's fields.
+An event gets no reply.
+Events and calls share one pipe, so the caller reads them in the order they happened.
+
+Each command starts with a `launched` event.
+Its fields are the features the runner supports:
+
+```
+@launched	tests.results_per_test	tests.task_ids	programs.stdout
+```
+
+The list is the same on every run.
+The names that start with `tests.` are the features of a test run, which are the ones that version 3 of `results.json` stands for.
+The names that start with `programs.` are the features of a program run.
+`programs.stdout` means that what the program prints reaches the caller unchanged.
+
+[programrunner/testdata/maze](programrunner/testdata/maze) holds an example: a maze library, the Go layer that sends its calls, and a solution.
+The library is a package of its own, `maze`, so the solution calls `maze.Move()`.
+The library and that layer come from the caller's side, and are only here for the tests.
+The fake caller in [programrunner/fake_caller_test.go](programrunner/fake_caller_test.go) stands in for the caller in the tests.
+Named pipes are made with `mkfifo`, so these tests are skipped on Windows.
+
 ## Known limitations
 
 Besides what is mentioned in the open issues, the test runner has the following limitations currently.
