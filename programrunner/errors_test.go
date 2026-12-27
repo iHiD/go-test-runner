@@ -21,8 +21,8 @@ func TestTimeoutError(t *testing.T) {
 				"goroutine 5 gp=0x4000003880 m=nil [GC worker (idle)]:\nruntime.gopark()\n\t/usr/local/go/src/runtime/proc.go:462 +0xbc\n\n" +
 				"goroutine 1 gp=0x40000021c0 m=0 mp=0x54e2a0 [syscall]:\n" +
 				"syscall.Syscall(0x0, 0x4, 0x400001a000)\n\t/usr/local/go/src/syscall/syscall_linux.go:73 +0x25 fp=0x4000111c50 sp=0x4000111c40 pc=0x477f25\n" +
-				"main.execInterop({0x4b1e4f, 0x4}, {0x0, 0x0, 0x0})\n\t" + filepath.Join(input_dir, "interop.go") + ":30 +0x1c8 fp=0x4000111e80 sp=0x4000111d90 pc=0x4a0a58\n" +
-				"main.move(...)\n\t" + filepath.Join(input_dir, "maze.go") + ":4\n" +
+				"solution/maze.execInterop({0x4b1e4f, 0x4}, {0x0, 0x0, 0x0})\n\t" + filepath.Join(input_dir, "maze", "interop.go") + ":30 +0x1c8 fp=0x4000111e80 sp=0x4000111d90 pc=0x4a0a58\n" +
+				"solution/maze.Move(...)\n\t" + filepath.Join(input_dir, "maze", "maze.go") + ":4\n" +
 				"main.(*robot).step(0x0)\n\t" + main_file + ":9 +0x2c fp=0x4000111f30 sp=0x4000111f00 pc=0x4a0e2c\n" +
 				"main.main()\n\t" + main_file + ":14 +0x2c fp=0x4000111f30 sp=0x4000111f00 pc=0x4a0e2c\n" +
 				"runtime.main()\n\t/usr/local/go/src/runtime/proc.go:290 +0x2b4\n\n" +
