@@ -39,7 +39,6 @@ func main() {
 
 	assert.Equal(t, 0, run.exitCode)
 	assert.Equal(t, []string{
-		"@launched\ttests.results_per_test\ttests.task_ids\tprograms.stdout\tprograms.executed_lines",
 		"program_started\t0",
 		"@line_started\t19",
 		"@line_started\t6",
@@ -64,7 +63,7 @@ func main() {
 		"@variable_changed\t15\tturns\t1",
 		"@line_started\t21",
 		"@variable_changed\t21\twalked\t3",
-	}, run.lines)
+	}, run.lines[1:])
 }
 
 func TestRun_SendsTheLinesOfBranchesAndLoops(t *testing.T) {

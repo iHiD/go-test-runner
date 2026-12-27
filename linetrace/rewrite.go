@@ -120,7 +120,7 @@ func (r *rewriter) function(recv *ast.FieldList, typ *ast.FuncType, body *ast.Bl
 	end := r.stmts(body.List, vars)
 	// A function with results ends in a return, and code after it would not compile.
 	if typ.Results == nil || len(typ.Results.List) == 0 {
-		r.insert(body.Rbrace, "; "+call("Flush", 0, end))
+		r.flush(body, end)
 	}
 }
 
@@ -238,8 +238,16 @@ func (r *rewriter) wrapCond(cond ast.Expr, call string) {
 
 // The call at the end of a loop's body sends the changes made by its last line before the loop goes round.
 func (r *rewriter) loopBody(body *ast.BlockStmt, vars []variable) {
-	end := r.stmts(body.List, vars)
-	r.insert(body.Rbrace, "; "+call("Flush", 0, end))
+	r.flush(body, r.stmts(body.List, vars))
+}
+
+// The call goes on the line of the block's last statement. On the line of the closing
+// brace, it could become the line a stopped program was on.
+func (r *rewriter) flush(body *ast.BlockStmt, vars []variable) {
+	if len(body.List) == 0 {
+		return
+	}
+	r.insert(body.List[len(body.List)-1].End(), "; "+call("Flush", 0, vars))
 }
 
 // exprs instruments each function literal in node.

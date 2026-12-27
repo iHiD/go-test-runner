@@ -26,9 +26,9 @@ func walk(steps int) {
 
 func walk(steps int) { worldsTrace := worldsTraceEnter();
 	worldsTrace.Line(4, "steps", steps); for i := 0; worldsTrace.Loop(4, "steps", steps, "i", i) && (i < steps); i++ {
-		worldsTrace.Line(5, "steps", steps, "i", i); move()
-	; worldsTrace.Flush("steps", steps, "i", i)}
-; worldsTrace.Flush("steps", steps)}
+		worldsTrace.Line(5, "steps", steps, "i", i); move(); worldsTrace.Flush("steps", steps, "i", i)
+	}; worldsTrace.Flush("steps", steps)
+}
 `, string(traced))
 }
 
