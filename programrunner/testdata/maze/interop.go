@@ -23,7 +23,7 @@ func init() {
 func execInterop(name string, args ...any) string {
 	fields := []string{name, fmt.Sprint(callerLine())}
 	for _, arg := range args {
-		fields = append(fields, fmt.Sprint(arg))
+		fields = append(fields, fieldEscaper.Replace(fmt.Sprint(arg)))
 	}
 	fmt.Fprintln(interopCalls, strings.Join(fields, "\t"))
 
@@ -32,8 +32,12 @@ func execInterop(name string, args ...any) string {
 	if status != "ok" {
 		os.Exit(1)
 	}
-	return value
+	return fieldUnescaper.Replace(value)
 }
+
+// A field can't hold a tab or the end of a line, so both sides write them as \t, \n and \r.
+var fieldEscaper = strings.NewReplacer("\\", `\\`, "\t", `\t`, "\n", `\n`, "\r", `\r`)
+var fieldUnescaper = strings.NewReplacer(`\\`, "\\", `\t`, "\t", `\n`, "\n", `\r`, "\r")
 
 func callerLine() int {
 	pcs := make([]uintptr, 32)

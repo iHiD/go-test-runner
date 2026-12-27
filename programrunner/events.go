@@ -1,9 +1,10 @@
 package programrunner
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
+	"strconv"
+	"strings"
 )
 
 type events struct {
@@ -25,16 +26,39 @@ func openEvents() (*events, error) {
 	return &events{calls: calls, replies: replies}, nil
 }
 
-func (e *events) record(eventType string, line int, data any) {
-	encoded, err := json.Marshal(data)
-	if err != nil {
-		return
+// record sends one event, which is a line of tab-separated fields.
+func (e *events) record(name string, fields ...string) {
+	line := "@" + name
+	for _, field := range fields {
+		line += "\t" + fieldEscaper.Replace(field)
 	}
-	_, _ = fmt.Fprintf(e.calls, "@%s\t%d\t%s\n", eventType, line, encoded)
+	_, _ = fmt.Fprintln(e.calls, line)
 }
 
+var fieldEscaper = strings.NewReplacer("\\", `\\`, "\t", `\t`, "\n", `\n`, "\r", `\r`)
+
+// recordError sends the error and then one event for each entry of its stack.
 func (e *events) recordError(programErr *programError) {
-	if programErr != nil {
-		e.record("error", programErr.StartLine, programErr)
+	fields := []string{programErr.Kind, lineField(programErr.StartLine), programErr.Type, programErr.Message}
+	if programErr.File != "" {
+		fields = append(fields, "file", programErr.File)
 	}
+	if programErr.StartColumn > 0 {
+		fields = append(fields, "start_column", strconv.Itoa(programErr.StartColumn))
+	}
+	if programErr.Raw != "" {
+		fields = append(fields, "raw", programErr.Raw)
+	}
+	e.record("error_raised", fields...)
+
+	for _, frame := range programErr.Stack {
+		e.record("error_frame_added", lineField(frame.Line), frame.File, frame.Function)
+	}
+}
+
+func lineField(line int) string {
+	if line == 0 {
+		return ""
+	}
+	return strconv.Itoa(line)
 }

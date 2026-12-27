@@ -13,27 +13,26 @@ const (
 	kindRuntime = "runtime"
 	kindTimeout = "timeout"
 
-	entryFile      = "main.go"
-	timeoutMessage = "The program ran for too long and was stopped."
-	syntaxPrefix   = "syntax error: "
-	quitHeader     = "SIGQUIT: quit"
+	entryFile    = "main.go"
+	syntaxPrefix = "syntax error: "
+	quitHeader   = "SIGQUIT: quit"
 )
 
 type programError struct {
-	Kind        string       `json:"kind"`
-	Message     string       `json:"message"`
-	Type        string       `json:"type,omitempty"`
-	File        string       `json:"file,omitempty"`
-	StartLine   int          `json:"start_line,omitempty"`
-	StartColumn int          `json:"start_column,omitempty"`
-	Stack       []stackFrame `json:"stack,omitempty"`
-	Raw         string       `json:"raw,omitempty"`
+	Kind        string
+	Message     string
+	Type        string
+	File        string
+	StartLine   int
+	StartColumn int
+	Stack       []stackFrame
+	Raw         string
 }
 
 type stackFrame struct {
-	Line     int    `json:"line"`
-	File     string `json:"file"`
-	Function string `json:"function"`
+	Line     int
+	File     string
+	Function string
 }
 
 var (
@@ -49,25 +48,25 @@ var (
 	frameFileRegexp = regexp.MustCompile(`^\t(.+):(\d+)(?: .*)?$`)
 )
 
-// compileError describes the first error in the output of a failed `go build`.
-func compileError(output string) *programError {
-	output = strings.TrimSpace(output)
-	programErr := &programError{Kind: kindCompile, Message: output, Raw: output}
-
-	match := compileErrorRegexp.FindStringSubmatch(output)
-	if match == nil {
-		return programErr
+// compileErrors describes each error in the output of a failed `go build`.
+func compileErrors(output string) []*programError {
+	matches := compileErrorRegexp.FindAllStringSubmatch(output, -1)
+	if matches == nil {
+		return []*programError{{Kind: kindCompile, Message: strings.TrimSpace(output)}}
 	}
 
-	programErr.File = match[1]
-	programErr.StartLine, _ = strconv.Atoi(match[2])
-	programErr.StartColumn, _ = strconv.Atoi(match[3])
-	programErr.Message = match[4]
-	if strings.HasPrefix(programErr.Message, syntaxPrefix) {
-		programErr.Kind = kindSyntax
-		programErr.Message = strings.TrimPrefix(programErr.Message, syntaxPrefix)
+	programErrs := []*programError{}
+	for _, match := range matches {
+		programErr := &programError{Kind: kindCompile, File: match[1], Message: match[4], Raw: match[0]}
+		programErr.StartLine, _ = strconv.Atoi(match[2])
+		programErr.StartColumn, _ = strconv.Atoi(match[3])
+		if strings.HasPrefix(programErr.Message, syntaxPrefix) {
+			programErr.Kind = kindSyntax
+			programErr.Message = strings.TrimPrefix(programErr.Message, syntaxPrefix)
+		}
+		programErrs = append(programErrs, programErr)
 	}
-	return programErr
+	return programErrs
 }
 
 // runtimeError describes the panic or fatal error that Go printed to the error output
@@ -101,7 +100,7 @@ func runtimeError(output string, input_dir string) *programError {
 // timeoutError describes where the program was when it was stopped,
 // from the stacks that Go prints when a program receives SIGQUIT.
 func timeoutError(output string, input_dir string) *programError {
-	programErr := &programError{Kind: kindTimeout, Message: timeoutMessage}
+	programErr := &programError{Kind: kindTimeout}
 	programErr.locate(goroutineStack(output, mainGoroutineRegexp, input_dir))
 	return programErr
 }

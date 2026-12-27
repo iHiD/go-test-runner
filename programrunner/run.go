@@ -14,15 +14,7 @@ import (
 )
 
 // The test results in results.json have version 3, which is results per test with task ids.
-var features = featureList{
-	Tests:    []string{"results_per_test", "task_ids"},
-	Programs: []string{"stdout", "structured_errors"},
-}
-
-type featureList struct {
-	Tests    []string `json:"tests"`
-	Programs []string `json:"programs"`
-}
+var features = []string{"tests.results_per_test", "tests.task_ids", "programs.stdout", "programs.structured_errors"}
 
 // Go exits with this code after a panic or a fatal error.
 const panicExitCode = 2
@@ -37,11 +29,13 @@ func Build(input_dir string) int {
 	if err != nil {
 		log.Fatalf("failed to open the pipes: %s", err)
 	}
-	events.record("launched", 0, map[string]any{"features": features})
+	events.record("launched", features...)
 
 	output, exc := build(input_dir, filepath.Join(input_dir, programName))
 	if exc != 0 {
-		events.recordError(compileError(output))
+		for _, programErr := range compileErrors(output) {
+			events.recordError(programErr)
+		}
 	}
 	return exc
 }
@@ -52,7 +46,7 @@ func Run(input_dir string) int {
 	if err != nil {
 		log.Fatalf("failed to open the pipes: %s", err)
 	}
-	events.record("launched", 0, map[string]any{"features": features})
+	events.record("launched", features...)
 
 	input_dir, err = filepath.Abs(input_dir)
 	if err != nil {
@@ -119,8 +113,8 @@ func run(input_dir string, program string, events *events) int {
 		events.recordError(timeoutError(output, input_dir))
 		return 128 + int(syscall.SIGTERM)
 	}
-	if exc == panicExitCode {
-		events.recordError(runtimeError(output, input_dir))
+	if programErr := runtimeError(output, input_dir); exc == panicExitCode && programErr != nil {
+		events.recordError(programErr)
 	}
 	return exc
 }

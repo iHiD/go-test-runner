@@ -29,7 +29,6 @@ func TestTimeoutError(t *testing.T) {
 				"goroutine 2 gp=0x4000002700 m=nil [force gc (idle)]:\n",
 			expected: &programError{
 				Kind:      kindTimeout,
-				Message:   timeoutMessage,
 				File:      "main.go",
 				StartLine: 9,
 				Stack: []stackFrame{
@@ -42,7 +41,7 @@ func TestTimeoutError(t *testing.T) {
 			name: "main goroutine running on another thread",
 			output: "SIGQUIT: quit\nPC=0x477f21 m=2 sigcode=0\n\n" +
 				"goroutine 1 gp=0x40000021c0 m=0 mp=0x54e2a0 [running]:\n\tgoroutine running on other thread; stack unavailable\n\n",
-			expected: &programError{Kind: kindTimeout, Message: timeoutMessage},
+			expected: &programError{Kind: kindTimeout},
 		},
 	}
 
