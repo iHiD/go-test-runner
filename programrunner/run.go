@@ -10,7 +10,7 @@ import (
 )
 
 // The test results in results.json have version 3, which is results per test with task ids.
-var features = []string{"tests.results_per_test", "tests.task_ids", "programs.stdout"}
+var features = []string{"tests.results_per_test", "tests.task_ids", "programs.stdout", "programs.executed_lines"}
 
 // A caller builds a program once and may run it many times, so the build
 // leaves the program in input_dir, where each run finds it.
@@ -24,7 +24,12 @@ func Build(input_dir string) int {
 	}
 	events.record("launched", features...)
 
-	return build(input_dir, filepath.Join(input_dir, programName))
+	program := filepath.Join(input_dir, programName)
+	if exc := build(input_dir, program); exc != 0 {
+		return exc
+	}
+	buildTraced(input_dir, program)
+	return 0
 }
 
 // Run runs the program that Build left in input_dir once and returns its exit code.

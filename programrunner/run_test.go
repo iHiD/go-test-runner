@@ -22,7 +22,7 @@ func TestRun_AnnouncesItsFeaturesFirst(t *testing.T) {
 	run := fakeCaller{}.runCode(t, "")
 
 	require.NotEmpty(t, run.lines)
-	assert.Equal(t, "@launched\ttests.results_per_test\ttests.task_ids\tprograms.stdout", run.lines[0])
+	assert.Equal(t, "@launched\ttests.results_per_test\ttests.task_ids\tprograms.stdout\tprograms.executed_lines", run.lines[0])
 }
 
 func TestRun_RepliesReachTheProgram(t *testing.T) {
@@ -114,7 +114,7 @@ func TestBuild_AnnouncesItsFeaturesAndLeavesTheProgram(t *testing.T) {
 	build := fakeCaller{}.start(t, buildProgramExe, input_dir)
 
 	assert.Equal(t, 0, build.exitCode)
-	assert.Equal(t, []string{"@launched\ttests.results_per_test\ttests.task_ids\tprograms.stdout"}, build.lines)
+	assert.Equal(t, []string{"@launched\ttests.results_per_test\ttests.task_ids\tprograms.stdout\tprograms.executed_lines"}, build.lines)
 	assert.FileExists(t, filepath.Join(input_dir, "program"))
 }
 
