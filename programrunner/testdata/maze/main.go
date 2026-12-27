@@ -1,8 +1,10 @@
 package main
 
+import "solution/maze"
+
 func main() {
-	move()
-	move()
-	turnLeft()
-	move()
+	maze.Move()
+	maze.Move()
+	maze.TurnLeft()
+	maze.Move()
 }
