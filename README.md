@@ -249,21 +249,26 @@ The program's output, error output and exit code are the same as when it is run 
 If the caller sends `TERM` or `INT` to `run-program`, it passes the signal on to the program.
 If a signal ends the program, `run-program` exits with 128 plus the signal's number.
 
+Everything on the calls pipe is one line of fields with a tab between them.
+Inside a field, a tab is written `\t`, a new line `\n`, a carriage return `\r` and a backslash `\\`.
+That covers a call's arguments and the value in its reply too.
+
 Both commands can also send events to the caller on the calls pipe.
-An event is one line: `@`, the event's type, a tab, a line number of the student's file (0 when there is none), and optionally a tab and a JSON object.
+An event is a line that starts with `@` and the event's name, followed by the event's fields.
 An event gets no reply.
 Events and calls share one pipe, so the caller reads them in the order they happened.
 
-Each command starts with one event, which lists the features the runner supports:
+Each command starts with a `launched` event.
+Its fields are the features the runner supports:
 
 ```
-@launched	0	{"features":{"tests":["results_per_test","task_ids"],"programs":["stdout"]}}
+@launched	tests.results_per_test	tests.task_ids	programs.stdout
 ```
 
 The list is the same on every run.
-`tests` holds the features of a test run, which are the ones that version 3 of `results.json` stands for.
-`programs` holds the features of a program run.
-`stdout` means that what the program prints reaches the caller unchanged.
+The names that start with `tests.` are the features of a test run, which are the ones that version 3 of `results.json` stands for.
+The names that start with `programs.` are the features of a program run.
+`programs.stdout` means that what the program prints reaches the caller unchanged.
 
 [programrunner/testdata/maze](programrunner/testdata/maze) holds an example: a maze library, the Go layer that sends its calls, and a solution.
 The library and that layer come from the caller's side, and are only here for the tests.

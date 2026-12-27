@@ -5,12 +5,10 @@ package programrunner
 import (
 	"bufio"
 	"bytes"
-	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -48,12 +46,6 @@ type fakeCaller struct {
 	stopOn string
 }
 
-type event struct {
-	Type string
-	Line int
-	Data map[string]any
-}
-
 type programRun struct {
 	lines    []string
 	stdout   string
@@ -71,22 +63,23 @@ func (r programRun) calls() []string {
 	return calls
 }
 
-func (r programRun) events(eventType string) []event {
-	events := []event{}
+// events returns the fields of each event with this name.
+func (r programRun) events(name string) [][]string {
+	events := [][]string{}
 	for _, line := range r.lines {
-		fields := strings.SplitN(line, "\t", 3)
-		if fields[0] != "@"+eventType {
+		fields := strings.Split(line, "\t")
+		if fields[0] != "@"+name {
 			continue
 		}
-		e := event{Type: eventType}
-		e.Line, _ = strconv.Atoi(fields[1])
-		if len(fields) > 2 {
-			_ = json.Unmarshal([]byte(fields[2]), &e.Data)
+		for i, field := range fields {
+			fields[i] = fieldUnescaper.Replace(field)
 		}
-		events = append(events, e)
+		events = append(events, fields[1:])
 	}
 	return events
 }
+
+var fieldUnescaper = strings.NewReplacer(`\\`, "\\", `\t`, "\t", `\n`, "\n", `\r`, "\r")
 
 // runCode runs the maze program in testdata, with code in place of its main.go.
 func (c fakeCaller) runCode(t *testing.T, code string) programRun {

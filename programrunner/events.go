@@ -1,9 +1,9 @@
 package programrunner
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
+	"strings"
 )
 
 type events struct {
@@ -25,10 +25,13 @@ func openEvents() (*events, error) {
 	return &events{calls: calls, replies: replies}, nil
 }
 
-func (e *events) record(eventType string, line int, data any) {
-	encoded, err := json.Marshal(data)
-	if err != nil {
-		return
+// record sends one event, which is a line of tab-separated fields.
+func (e *events) record(name string, fields ...string) {
+	line := "@" + name
+	for _, field := range fields {
+		line += "\t" + fieldEscaper.Replace(field)
 	}
-	_, _ = fmt.Fprintf(e.calls, "@%s\t%d\t%s\n", eventType, line, encoded)
+	_, _ = fmt.Fprintln(e.calls, line)
 }
+
+var fieldEscaper = strings.NewReplacer("\\", `\\`, "\t", `\t`, "\n", `\n`, "\r", `\r`)

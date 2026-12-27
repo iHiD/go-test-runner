@@ -10,15 +10,7 @@ import (
 )
 
 // The test results in results.json have version 3, which is results per test with task ids.
-var features = featureList{
-	Tests:    []string{"results_per_test", "task_ids"},
-	Programs: []string{"stdout"},
-}
-
-type featureList struct {
-	Tests    []string `json:"tests"`
-	Programs []string `json:"programs"`
-}
+var features = []string{"tests.results_per_test", "tests.task_ids", "programs.stdout"}
 
 // A caller builds a program once and may run it many times, so the build
 // leaves the program in input_dir, where each run finds it.
@@ -30,7 +22,7 @@ func Build(input_dir string) int {
 	if err != nil {
 		log.Fatalf("failed to open the pipes: %s", err)
 	}
-	events.record("launched", 0, map[string]any{"features": features})
+	events.record("launched", features...)
 
 	return build(input_dir, filepath.Join(input_dir, programName))
 }
@@ -41,7 +33,7 @@ func Run(input_dir string) int {
 	if err != nil {
 		log.Fatalf("failed to open the pipes: %s", err)
 	}
-	events.record("launched", 0, map[string]any{"features": features})
+	events.record("launched", features...)
 
 	program, err := filepath.Abs(filepath.Join(input_dir, programName))
 	if err != nil {
