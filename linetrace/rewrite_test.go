@@ -45,3 +45,25 @@ func TestRewrite_KeepsEveryLineWhereItWas(t *testing.T) {
 func TestTracer_IsInTheStudentsPackage(t *testing.T) {
 	assert.Contains(t, string(Tracer("main")), "\npackage main\n")
 }
+
+func TestRewrite_TellsEachPrintItsLine(t *testing.T) {
+	traced, _, err := Rewrite([]byte(`package main
+
+import (
+	"fmt"
+	"os"
+)
+
+func main() {
+	fmt.Println()
+	fmt.Fprintf(os.Stdout, "%d", 1)
+	p := fmt.Println
+	_ = p
+}
+`))
+
+	require.NoError(t, err)
+	assert.Contains(t, string(traced), `fmt.Fprintln(worldsTraceStdout(9), )`)
+	assert.Contains(t, string(traced), `fmt.Fprintf(worldsTraceWriter(10, os.Stdout), "%d", 1)`)
+	assert.Contains(t, string(traced), `p := fmt.Println`)
+}

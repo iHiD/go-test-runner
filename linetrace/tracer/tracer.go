@@ -9,6 +9,7 @@ package tracer
 // The imports have names of their own, because an import clashes with anything of the same name in the student's package.
 import (
 	worldsTraceFmt "fmt"
+	worldsTraceIO "io"
 	worldsTraceOS "os"
 	worldsTraceReflect "reflect"
 	worldsTraceSort "sort"
@@ -29,6 +30,9 @@ var worldsTraceLock worldsTraceSync.Mutex
 
 // worldsTraceOff is true when nobody is listening, and once the line limit is reached.
 var worldsTraceOff worldsTraceAtomic.Bool
+
+// worldsTraceDown is true when nobody is listening. Prints are still sent after the line limit.
+var worldsTraceDown worldsTraceAtomic.Bool
 
 // Formatting a value can run the student's own code (a String method, say), which must not be traced.
 var worldsTraceFormatting worldsTraceAtomic.Bool
@@ -171,6 +175,7 @@ func worldsTraceWrite(text string) {
 	}
 	if _, err := worldsTraceOut.WriteString(text); err != nil {
 		worldsTraceOff.Store(true)
+		worldsTraceDown.Store(true)
 	}
 }
 
@@ -178,14 +183,55 @@ func worldsTraceOpen() *worldsTraceOS.File {
 	path := worldsTraceOS.Getenv("INTEROP_CALLS")
 	if path == "" {
 		worldsTraceOff.Store(true)
+		worldsTraceDown.Store(true)
 		return nil
 	}
 	file, err := worldsTraceOS.OpenFile(path, worldsTraceOS.O_WRONLY, 0)
 	if err != nil {
 		worldsTraceOff.Store(true)
+		worldsTraceDown.Store(true)
 		return nil
 	}
 	return file
+}
+
+// worldsTraceStdout is passed to each fmt.Fprint that the rewrite makes from a fmt.Print,
+// so fmt.Println(x) on line 12 becomes fmt.Fprintln(worldsTraceStdout(12), x).
+func worldsTraceStdout(line int) worldsTraceIO.Writer {
+	return worldsTraceLineWriter(line)
+}
+
+// worldsTraceWriter wraps the writer of each fmt.Fprint, so that a print to os.Stdout knows its line.
+func worldsTraceWriter(line int, w worldsTraceIO.Writer) worldsTraceIO.Writer {
+	if file, ok := w.(*worldsTraceOS.File); ok && file == worldsTraceOS.Stdout {
+		return worldsTraceLineWriter(line)
+	}
+	return w
+}
+
+type worldsTraceLineWriter int
+
+// Write sends the text with its line, and then writes it to stdout as well. The caller
+// cuts every sent text out of stdout, so it shows once. If the pipe is closed, the text
+// still reaches stdout, without a line. fmt makes one Write for each print.
+func (line worldsTraceLineWriter) Write(text []byte) (int, error) {
+	// A String method that the tracer runs to show a value would not have run without the
+	// tracer, so what it prints is dropped. The lock is held then, too.
+	if worldsTraceFormatting.Load() {
+		return len(text), nil
+	}
+	if !worldsTraceDown.Load() && len(text) > 0 {
+		worldsTraceLock.Lock()
+		if !worldsTraceDown.Load() {
+			event := "@stdout_written\t" + worldsTraceStrconv.Itoa(int(line)) + "\t" + worldsTraceEscaper.Replace(string(text)) + "\n"
+			if _, err := worldsTraceOut.WriteString(event); err != nil {
+				worldsTraceOff.Store(true)
+				worldsTraceDown.Store(true)
+			}
+		}
+		worldsTraceLock.Unlock()
+	}
+	return worldsTraceOS.Stdout.Write(text)
 }
 
 func worldsTraceBasic(value any) bool {

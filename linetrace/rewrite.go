@@ -32,7 +32,7 @@ func Tracer(pkg string) []byte {
 //
 // A call names every local variable in scope, so the tracer can see which of them changed.
 // Naming a variable counts as using it, so the copy builds where a variable is declared and
-// not used, and the caller must check for that.
+// not used, and the caller must check for that. Each print to stdout is also told its line.
 func Rewrite(src []byte) ([]byte, string, error) {
 	fset := token.NewFileSet()
 	file, err := parser.ParseFile(fset, "main.go", src, parser.SkipObjectResolution)
@@ -51,6 +51,7 @@ func Rewrite(src []byte) ([]byte, string, error) {
 			r.exprs(decl, nil)
 		}
 	}
+	r.prints(file)
 
 	sort.SliceStable(r.inserts, func(i, j int) bool { return r.inserts[i].offset < r.inserts[j].offset })
 	var out strings.Builder
@@ -58,10 +59,96 @@ func Rewrite(src []byte) ([]byte, string, error) {
 	for _, insert := range r.inserts {
 		out.Write(src[last:insert.offset])
 		out.WriteString(insert.text)
-		last = insert.offset
+		last = insert.offset + insert.replaces
 	}
 	out.Write(src[last:])
 	return []byte(out.String()), file.Name.Name, nil
+}
+
+// prints makes each print to stdout in the file tell the tracer its line. A print
+// gets the line of its statement, which is the line the tracer has just started:
+//
+//	fmt.Println(x)              becomes  fmt.Fprintln(worldsTraceStdout(12), x)
+//	fmt.Fprintln(os.Stdout, x)  becomes  fmt.Fprintln(worldsTraceWriter(12, os.Stdout), x)
+//
+// Every line keeps its number, and fmt stays in use, so the file still compiles as it did.
+// It runs after the statements are instrumented, so with a dot import, Fprintln goes
+// after the tracer's call at the start of the statement.
+func (r *rewriter) prints(file *ast.File) {
+	name, dot := fmtName(file)
+	if name == "" && !dot {
+		return
+	}
+	ast.Walk(printVisitor{r: r, fmt: name, dot: dot}, file)
+}
+
+// fmtName returns the name the file imports fmt as, or whether it imports it with a dot.
+func fmtName(file *ast.File) (string, bool) {
+	for _, imp := range file.Imports {
+		if imp.Path.Value != `"fmt"` {
+			continue
+		}
+		if imp.Name == nil {
+			return "fmt", false
+		}
+		switch imp.Name.Name {
+		case ".":
+			return "", true
+		case "_":
+			return "", false
+		}
+		return imp.Name.Name, false
+	}
+	return "", false
+}
+
+type printVisitor struct {
+	r    *rewriter
+	fmt  string
+	dot  bool
+	line int
+}
+
+func (v printVisitor) Visit(node ast.Node) ast.Visitor {
+	switch node := node.(type) {
+	case *ast.BlockStmt, *ast.LabeledStmt:
+	case ast.Stmt:
+		v.line = v.r.line(node.Pos())
+	case *ast.CallExpr:
+		v.print(node)
+	}
+	return v
+}
+
+func (v printVisitor) print(call *ast.CallExpr) {
+	var name *ast.Ident
+	switch fun := call.Fun.(type) {
+	case *ast.SelectorExpr:
+		if pkg, ok := fun.X.(*ast.Ident); ok && v.fmt != "" && pkg.Name == v.fmt {
+			name = fun.Sel
+		}
+	case *ast.Ident:
+		if v.dot {
+			name = fun
+		}
+	}
+	if name == nil {
+		return
+	}
+	line := v.line
+	if line == 0 {
+		line = v.r.line(call.Pos())
+	}
+	switch name.Name {
+	case "Print", "Printf", "Println":
+		v.r.replace(name.Pos(), 1, "Fp")
+		v.r.insert(call.Lparen+1, fmt.Sprintf("worldsTraceStdout(%d), ", line))
+	case "Fprint", "Fprintf", "Fprintln":
+		if len(call.Args) > 0 {
+			v.r.insert(call.Args[0].Pos(), fmt.Sprintf("worldsTraceWriter(%d, ", line))
+			v.r.insert(call.Args[0].End(), ")")
+		}
+	}
 }
 
 type rewriter struct {
@@ -69,9 +156,11 @@ type rewriter struct {
 	inserts []insertion
 }
 
+// An insertion that replaces text replaces it on one line, so every line keeps its number.
 type insertion struct {
-	offset int
-	text   string
+	offset   int
+	text     string
+	replaces int
 }
 
 type variable struct {
@@ -81,6 +170,10 @@ type variable struct {
 
 func (r *rewriter) insert(pos token.Pos, text string) {
 	r.inserts = append(r.inserts, insertion{offset: r.file.Offset(pos), text: text})
+}
+
+func (r *rewriter) replace(pos token.Pos, length int, text string) {
+	r.inserts = append(r.inserts, insertion{offset: r.file.Offset(pos), text: text, replaces: length})
 }
 
 func (r *rewriter) line(pos token.Pos) int {

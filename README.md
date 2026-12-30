@@ -262,7 +262,7 @@ Each command starts with a `launched` event.
 Its fields are the features the runner supports:
 
 ```
-@launched	tests.results_per_test	tests.task_ids	programs.stdout	programs.structured_errors	programs.executed_lines
+@launched	tests.results_per_test	tests.task_ids	programs.stdout	programs.structured_errors	programs.executed_lines	programs.stdout_per_line
 ```
 
 The list is the same on every run.
@@ -271,6 +271,7 @@ The names that start with `programs.` are the features of a program run.
 `programs.stdout` means that what the program prints reaches the caller unchanged.
 `programs.structured_errors` means that errors reach the caller as data, as the next section describes.
 `programs.executed_lines` means that the program reports each line of `main.go` as it runs, as "Lines" below describes.
+`programs.stdout_per_line` means that the program reports each print in `main.go` with its line, as "Prints" below describes.
 
 ### Errors (`programs.structured_errors`)
 
@@ -438,6 +439,32 @@ These parts of a program are not traced:
 - Several statements on one line make one event.
   A statement that covers several lines reports its first line.
 - Events from two goroutines would mix.
+
+### Prints (`programs.stdout_per_line`)
+
+When a print in `main.go` runs, the program sends `@stdout_written` with the print's line and its text, escaped.
+The text then reaches stdout as well, and the caller cuts each sent text out of stdout, so it shows once.
+
+The copy of `main.go` that `build-program` traces also passes each print to the tracer, keeping the line numbers:
+
+| In `main.go` | In the traced copy |
+|---|---|
+| `fmt.Println(x)` on line 12 | `fmt.Fprintln(worldsTraceStdout(12), x)` |
+| `fmt.Fprintf(os.Stdout, "%d", n)` on line 12 | `fmt.Fprintf(worldsTraceWriter(12, os.Stdout), "%d", n)` |
+
+The same goes for `Print` and `Printf`, for `fmt` imported under another name or with a dot, and for `Fprint`.
+`worldsTraceWriter` leaves any writer other than `os.Stdout` as it is.
+A print gets the line of its statement, so a print that covers several lines reports its first line.
+Prints are still sent after `@lines_stopped`.
+
+These prints reach stdout with no line, and the caller shows them after the program's other events:
+
+- Prints in files other than `main.go`.
+- Writes that don't go through `fmt`'s print functions, such as `os.Stdout.WriteString` or a `bufio.Writer`.
+- A print function used as a value, such as `p := fmt.Println`.
+- Every print, if the traced build fails.
+
+When the tracer runs a `String` method to show a variable's value, anything that method prints is dropped, because the program would not have printed it without the tracer.
 
 ## Known limitations
 

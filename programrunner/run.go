@@ -14,7 +14,7 @@ import (
 )
 
 // The test results in results.json have version 3, which is results per test with task ids.
-var features = []string{"tests.results_per_test", "tests.task_ids", "programs.stdout", "programs.structured_errors", "programs.executed_lines"}
+var features = []string{"tests.results_per_test", "tests.task_ids", "programs.stdout", "programs.structured_errors", "programs.executed_lines", "programs.stdout_per_line"}
 
 // Go exits with this code after a panic or a fatal error.
 const panicExitCode = 2
