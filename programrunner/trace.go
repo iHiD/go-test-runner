@@ -12,27 +12,27 @@ import (
 // The lines of this file are traced.
 const tracedFile = "main.go"
 
-// buildTraced builds the program again with calls to the tracer before each statement, and
-// replaces the program with it. The student's files stay as they are: go build reads the
-// rewritten main.go and the tracer from an overlay. If the traced build fails, the program
-// from the first build stays, and runs without sending its lines.
-func buildTraced(input_dir string, program string) {
+// buildTraced builds the program with calls to the tracer before each statement, and
+// reports whether it built. The student's files stay as they are: go build reads the
+// rewritten main.go and the tracer from an overlay. If the traced build fails, Build
+// builds the student's own code, which runs without sending its lines.
+func buildTraced(input_dir string, program string) bool {
 	input_dir, err := filepath.Abs(input_dir)
 	if err != nil {
-		return
+		return false
 	}
 	src, err := os.ReadFile(filepath.Join(input_dir, tracedFile))
 	if err != nil {
-		return
+		return false
 	}
 	traced, pkg, err := linetrace.Rewrite(src)
 	if err != nil {
-		return
+		return false
 	}
 
 	dir, err := os.MkdirTemp("", "traced")
 	if err != nil {
-		return
+		return false
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
 	overlay := map[string]map[string]string{"Replace": {
@@ -43,7 +43,7 @@ func buildTraced(input_dir string, program string) {
 	if os.WriteFile(filepath.Join(dir, tracedFile), traced, 0644) != nil ||
 		os.WriteFile(filepath.Join(dir, "worlds_trace.go"), linetrace.Tracer(pkg), 0644) != nil ||
 		os.WriteFile(filepath.Join(dir, "overlay.json"), overlayJSON, 0644) != nil {
-		return
+		return false
 	}
 
 	tracedProgram := program + ".traced"
@@ -51,7 +51,7 @@ func buildTraced(input_dir string, program string) {
 	buildCmd.Dir = input_dir
 	if err := buildCmd.Run(); err != nil {
 		_ = os.Remove(tracedProgram)
-		return
+		return false
 	}
-	_ = os.Rename(tracedProgram, program)
+	return os.Rename(tracedProgram, program) == nil
 }

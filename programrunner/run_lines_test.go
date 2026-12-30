@@ -222,6 +222,35 @@ func main() {
 	assert.Contains(t, run.stderr, "./main.go:4:2: declared and not used: steps")
 }
 
+func TestRun_UnusedResultOfAnImportStillStopsTheBuild(t *testing.T) {
+	run := fakeCaller{}.runCode(t, `package main
+
+import "strings"
+
+func main() {
+	word := strings.ToUpper("a")
+}
+`)
+
+	assert.Equal(t, 1, run.exitCode)
+	assert.Contains(t, run.stderr, "./main.go:6:2: declared and not used: word")
+}
+
+func TestRun_CompileErrorKeepsItsLineAndColumn(t *testing.T) {
+	run := fakeCaller{}.runCode(t, `package main
+
+func main() {
+	steps := 0
+	steps = "two"
+	println(steps)
+}
+`)
+
+	assert.Equal(t, 1, run.exitCode)
+	assert.Contains(t, run.stderr, "./main.go:5:10: cannot use \"two\"")
+	assert.NotContains(t, run.stderr, "worldsTrace")
+}
+
 func TestRun_PanicKeepsItsLine(t *testing.T) {
 	run := fakeCaller{}.runCode(t, `package main
 

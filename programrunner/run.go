@@ -24,11 +24,20 @@ func Build(input_dir string) int {
 	}
 	events.record("launched", features...)
 
+	// The traced copy is the program that runs, so it is built first, and the student's own
+	// code is built only to report its errors. The traced copy names every variable, so a
+	// variable that is declared and not used sends it straight to the student's own code.
 	program := filepath.Join(input_dir, programName)
+	tracedFirst := !hasUnusedVariable(input_dir)
+	if tracedFirst && buildTraced(input_dir, program) {
+		return 0
+	}
 	if exc := build(input_dir, program); exc != 0 {
 		return exc
 	}
-	buildTraced(input_dir, program)
+	if !tracedFirst {
+		buildTraced(input_dir, program)
+	}
 	return 0
 }
 

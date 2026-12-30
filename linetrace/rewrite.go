@@ -31,8 +31,8 @@ func Tracer(pkg string) []byte {
 //	worldsTrace.Line(6, "steps", steps); maze.Move()
 //
 // A call names every local variable in scope, so the tracer can see which of them changed.
-// Naming a variable counts as using it, so the original code must be built first to report
-// any variable that is declared and not used.
+// Naming a variable counts as using it, so the copy builds where a variable is declared and
+// not used, and the caller must check for that.
 func Rewrite(src []byte) ([]byte, string, error) {
 	fset := token.NewFileSet()
 	file, err := parser.ParseFile(fset, "main.go", src, parser.SkipObjectResolution)

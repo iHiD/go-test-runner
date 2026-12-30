@@ -363,13 +363,16 @@ turn_left	14
 ```
 
 Go has no hook that calls a program on every line, so `build-program` adds the calls to the code.
-It first builds the student's code as it is, which gives the output and the errors of a normal build.
-If that works, [linetrace](linetrace) writes a copy of `main.go` with a call to the tracer before each statement, on the same line as the statement, so every line keeps its number.
+[linetrace](linetrace) writes a copy of `main.go` with a call to the tracer before each statement, on the same line as the statement, so every line keeps its number.
 Each call names the local variables in scope, and the tracer sends the ones that changed.
-`go build -overlay` then builds the program again from that copy and the tracer ([linetrace/tracer](linetrace/tracer)), and leaves the student's files as they are.
-If the second build fails, the program from the first build stays, and runs without sending its lines.
+`go build -overlay` builds the program from that copy and the tracer ([linetrace/tracer](linetrace/tracer)), and leaves the student's files as they are.
 
-The second build is needed because naming a variable counts as using it in Go, so the copy would hide an error such as `declared and not used`.
+If that build fails, `build-program` builds the student's code as it is, which gives the output and the errors of a normal build.
+If the student's code builds, it runs without sending its lines.
+
+Naming a variable counts as using it in Go, so the copy would hide the error `declared and not used`.
+Before the traced build, `build-program` type-checks the package with `go/types`, which takes a few milliseconds.
+If a variable in `main.go` is declared and not used, it builds the student's code first, so the student sees the error.
 
 These parts of a program are not traced:
 
