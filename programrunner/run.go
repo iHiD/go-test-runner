@@ -14,7 +14,7 @@ import (
 )
 
 // The test results in results.json have version 3, which is results per test with task ids.
-var features = []string{"tests.results_per_test", "tests.task_ids", "programs.stdout", "programs.structured_errors"}
+var features = []string{"tests.results_per_test", "tests.task_ids", "programs.stdout", "programs.structured_errors", "programs.executed_lines"}
 
 // Go exits with this code after a panic or a fatal error.
 const panicExitCode = 2
@@ -31,13 +31,25 @@ func Build(input_dir string) int {
 	}
 	events.record("launched", features...)
 
-	output, exc := build(input_dir, filepath.Join(input_dir, programName))
+	// The traced copy is the program that runs, so it is built first, and the student's own
+	// code is built only to report its errors. The traced copy names every variable, so a
+	// variable that is declared and not used sends it straight to the student's own code.
+	program := filepath.Join(input_dir, programName)
+	tracedFirst := !hasUnusedVariable(input_dir)
+	if tracedFirst && buildTraced(input_dir, program) {
+		return 0
+	}
+	output, exc := build(input_dir, program)
 	if exc != 0 {
 		for _, programErr := range compileErrors(output) {
 			events.recordError(programErr)
 		}
+		return exc
 	}
-	return exc
+	if !tracedFirst {
+		buildTraced(input_dir, program)
+	}
+	return 0
 }
 
 // Run runs the program that Build left in input_dir once and returns its exit code.
