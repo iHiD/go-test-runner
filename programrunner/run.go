@@ -10,7 +10,7 @@ import (
 )
 
 // The test results in results.json have version 3, which is results per test with task ids.
-var features = []string{"tests.results_per_test", "tests.task_ids", "programs.stdout"}
+var features = []string{"tests.results_per_test", "tests.task_ids", "programs.stdout", "programs.executed_lines"}
 
 // A caller builds a program once and may run it many times, so the build
 // leaves the program in input_dir, where each run finds it.
@@ -24,7 +24,21 @@ func Build(input_dir string) int {
 	}
 	events.record("launched", features...)
 
-	return build(input_dir, filepath.Join(input_dir, programName))
+	// The traced copy is the program that runs, so it is built first, and the student's own
+	// code is built only to report its errors. The traced copy names every variable, so a
+	// variable that is declared and not used sends it straight to the student's own code.
+	program := filepath.Join(input_dir, programName)
+	tracedFirst := !hasUnusedVariable(input_dir)
+	if tracedFirst && buildTraced(input_dir, program) {
+		return 0
+	}
+	if exc := build(input_dir, program); exc != 0 {
+		return exc
+	}
+	if !tracedFirst {
+		buildTraced(input_dir, program)
+	}
+	return 0
 }
 
 // Run runs the program that Build left in input_dir once and returns its exit code.

@@ -262,19 +262,128 @@ Each command starts with a `launched` event.
 Its fields are the features the runner supports:
 
 ```
-@launched	tests.results_per_test	tests.task_ids	programs.stdout
+@launched	tests.results_per_test	tests.task_ids	programs.stdout	programs.executed_lines
 ```
 
 The list is the same on every run.
 The names that start with `tests.` are the features of a test run, which are the ones that version 3 of `results.json` stands for.
 The names that start with `programs.` are the features of a program run.
 `programs.stdout` means that what the program prints reaches the caller unchanged.
+`programs.executed_lines` means that the program reports each line of `main.go` as it runs, as "Lines" below describes.
 
 [programrunner/testdata/maze](programrunner/testdata/maze) holds an example: a maze library, the Go layer that sends its calls, and a solution.
 The library is a package of its own, `maze`, so the solution calls `maze.Move()`.
 The library and that layer come from the caller's side, and are only here for the tests.
 The fake caller in [programrunner/fake_caller_test.go](programrunner/fake_caller_test.go) stands in for the caller in the tests.
 Named pipes are made with `mkfifo`, so these tests are skipped on Windows.
+
+### Lines (`programs.executed_lines`)
+
+The program sends these events as it runs:
+
+| Event | Fields | When |
+|---|---|---|
+| `@line_started` | The line | Before each line of `main.go` runs |
+| `@variable_changed` | The line that made the change, the variable's name, its value | Once for each local variable or parameter that a line changed |
+| `@lines_stopped` | The line | In place of the 10,001st `@line_started` |
+
+- The changes a line made are sent before the next `@line_started` in the same function call, or before the function returns.
+- If a line calls a function and then sets a variable from the result, the change arrives after the called function's lines, and it names the calling line.
+- A function's parameters are sent as changes on the function's first line.
+- A loop's line is sent each time the loop goes round, with the changes made by `i++` or by the next element of a `range`.
+- After `@lines_stopped` the program carries on with no more line or variable events, and its calls still reach the caller.
+
+Each value is text, cut at 100 characters:
+
+| Value | Text |
+|---|---|
+| A string | Quoted as in Go, `"a\tb"` |
+| A number or a bool | As `fmt.Println` prints it, `3`, `2.5`, `true` |
+| A rune or a byte | Its number, because Go stores it as one |
+| A slice or an array | `[1, 2]` |
+| A map | `{"a": 1, "b": 2}`, with the entries in order of their text |
+| A struct | `Robot{Name: "r", X: 1}` |
+| A pointer | `&` and what it points to, or `nil` |
+| A value with an `Error` or a `String` method | What that method returns |
+| A function or a channel | `<func>` or `<chan>` |
+
+For example, this program:
+
+```go
+package main
+
+import "solution/maze"
+
+func walk(steps int) int {
+	for i := 0; i < steps; i++ {
+		maze.Move()
+	}
+	return steps
+}
+
+func turn() {
+	turns := 0
+	maze.TurnLeft()
+	turns++
+}
+
+func main() {
+	walked := walk(2)
+	turn()
+	walked += 1
+}
+```
+
+sends these lines, after `program_started`:
+
+```
+@line_started	19
+@line_started	6
+@variable_changed	6	steps	2
+@variable_changed	6	i	0
+@line_started	7
+move	7
+@line_started	6
+@variable_changed	6	i	1
+@line_started	7
+move	7
+@line_started	6
+@variable_changed	6	i	2
+@line_started	9
+@variable_changed	19	walked	2
+@line_started	20
+@line_started	13
+@variable_changed	13	turns	0
+@line_started	14
+turn_left	14
+@line_started	15
+@variable_changed	15	turns	1
+@line_started	21
+@variable_changed	21	walked	3
+```
+
+Go has no hook that calls a program on every line, so `build-program` adds the calls to the code.
+[linetrace](linetrace) writes a copy of `main.go` with a call to the tracer before each statement, on the same line as the statement, so every line keeps its number.
+Each call names the local variables in scope, and the tracer sends the ones that changed.
+`go build -overlay` builds the program from that copy and the tracer ([linetrace/tracer](linetrace/tracer)), and leaves the student's files as they are.
+
+If that build fails, `build-program` builds the student's code as it is, which gives the output and the errors of a normal build.
+If the student's code builds, it runs without sending its lines.
+
+Naming a variable counts as using it in Go, so the copy would hide the error `declared and not used`.
+Before the traced build, `build-program` type-checks the package with `go/types`, which takes a few milliseconds.
+If a variable in `main.go` is declared and not used, it builds the student's code first, so the student sees the error.
+
+These parts of a program are not traced:
+
+- Only `main.go` is traced, and other files run untraced.
+- Package-level variables are not local, so their changes show nowhere.
+- A variable that a function literal shares with the function around it is reported twice when the function literal changes it: on the function literal's line, and on the line that called it.
+- A change made by a function's `return` line, such as to a named result, is not sent.
+- If an inner block declares a variable with the name of an outer one, the outer one is reported again when the block ends.
+- Several statements on one line make one event.
+  A statement that covers several lines reports its first line.
+- Events from two goroutines would mix.
 
 ## Known limitations
 
