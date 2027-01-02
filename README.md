@@ -246,7 +246,7 @@ The caller sets two environment variables before it starts either script:
 The scripts run the `build-program` and `run-program` commands ([cmd/build-program](cmd/build-program), [cmd/run-program](cmd/run-program)), which call `programrunner.Build` and `programrunner.Run`.
 The output, error output and exit code of `build-program.sh` are those of `go build`, so a program that doesn't compile gives an exit code other than 0.
 The program's output, error output and exit code are the same as when it is run by hand.
-If the caller sends `TERM` or `INT` to `run-program`, it passes the signal on to the program.
+If the caller sends `INT` to `run-program`, it passes the signal on to the program.
 If a signal ends the program, `run-program` exits with 128 plus the signal's number.
 
 Everything on the calls pipe is one line of fields with a tab between them.
@@ -262,13 +262,67 @@ Each command starts with a `launched` event.
 Its fields are the features the runner supports:
 
 ```
-@launched	tests.results_per_test	tests.task_ids	programs.stdout
+@launched	tests.results_per_test	tests.task_ids	programs.stdout	programs.structured_errors
 ```
 
 The list is the same on every run.
 The names that start with `tests.` are the features of a test run, which are the ones that version 3 of `results.json` stands for.
 The names that start with `programs.` are the features of a program run.
 `programs.stdout` means that what the program prints reaches the caller unchanged.
+`programs.structured_errors` means that errors reach the caller as data, as the next section describes.
+
+### Errors (`programs.structured_errors`)
+
+When the program doesn't compile, `build-program` sends an `error_raised` event for each error that `go build` reports.
+When the program panics or is stopped for running too long, `run-program` sends one.
+The event's fields are the kind, the line of the student's file, the type and the message, in that order.
+After those come pairs of a name and a value.
+
+| Field | Sent for | Value |
+|---|---|---|
+| kind | Every error | `syntax`, `compile`, `runtime` or `timeout` |
+| line | Every error where the line is known, and empty for the rest | The line, counted from 1 |
+| type | `runtime`, and empty for the rest | `panic` or `fatal error`, which are the two ways Go's runtime stops a program |
+| message | Every error except `timeout`, where it is empty | The error's message alone, with no file name or position in it |
+| `file` | Every error where the line is known | The student's file, relative to the folder that was run |
+| `start_column` | `syntax` and `compile` | The column, counted from 1 in bytes |
+| `raw` | `syntax`, `compile` and `runtime` | The text Go prints for this error, which still goes to the error output |
+
+Go reports where an error starts and gives no end, so the event has no `end_line` or `end_column`.
+
+After a `runtime` or `timeout` error, the command sends an `error_frame_added` event for each place in `main.go` that was running, innermost first.
+Its fields are the line, the file and the function.
+
+```
+@error_raised	compile	5		undefined: jump	file	main.go	start_column	2	raw	./main.go:5:2: undefined: jump
+@error_raised	compile	6		undefined: hop	file	main.go	start_column	2	raw	./main.go:6:2: undefined: hop
+```
+
+```
+@error_raised	runtime	4	panic	runtime error: integer divide by zero	file	main.go	raw	panic: runtime error: integer divide by zero\n\ngoroutine 1 [running]:\n...
+@error_frame_added	4	main.go	average
+@error_frame_added	9	main.go	main
+```
+
+```
+@error_raised	timeout	7			file	main.go
+@error_frame_added	7	main.go	main
+```
+
+If `go build` fails without naming a line, for example because the folder has no `go.mod` file, the event's line is empty and the message holds the whole output.
+
+A panic or a fatal error, such as a deadlock, is read from the text Go prints before the program exits with code 2.
+Its line and its frames come from the places in `main.go` that the goroutine that panicked was running.
+If the panic happened in another file, the line is the place in `main.go` that led there.
+
+The caller stops a program by sending `TERM` to `run-program`.
+`run-program` then sends `QUIT` to the program, which makes Go print the stack of every goroutine, and reads the line the main goroutine was on.
+It sends an error with the kind `timeout`, keeps those stacks out of the error output and exits with code 143.
+If Go can't give the main goroutine's stack, the event's line is empty.
+The program runs in its own process group, so a signal sent to `run-program`'s group reaches the program only through `run-program`.
+On Linux, the kernel kills the program if `run-program` dies first.
+
+A program that calls `os.Exit`, or that the library stops after a failed call, sends no error.
 
 [programrunner/testdata/maze](programrunner/testdata/maze) holds an example: a maze library, the Go layer that sends its calls, and a solution.
 The library is a package of its own, `maze`, so the solution calls `maze.Move()`.

@@ -3,6 +3,7 @@ package programrunner
 import (
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 )
 
@@ -35,3 +36,29 @@ func (e *events) record(name string, fields ...string) {
 }
 
 var fieldEscaper = strings.NewReplacer("\\", `\\`, "\t", `\t`, "\n", `\n`, "\r", `\r`)
+
+// recordError sends the error and then one event for each entry of its stack.
+func (e *events) recordError(programErr *programError) {
+	fields := []string{programErr.Kind, lineField(programErr.StartLine), programErr.Type, programErr.Message}
+	if programErr.File != "" {
+		fields = append(fields, "file", programErr.File)
+	}
+	if programErr.StartColumn > 0 {
+		fields = append(fields, "start_column", strconv.Itoa(programErr.StartColumn))
+	}
+	if programErr.Raw != "" {
+		fields = append(fields, "raw", programErr.Raw)
+	}
+	e.record("error_raised", fields...)
+
+	for _, frame := range programErr.Stack {
+		e.record("error_frame_added", lineField(frame.Line), frame.File, frame.Function)
+	}
+}
+
+func lineField(line int) string {
+	if line == 0 {
+		return ""
+	}
+	return strconv.Itoa(line)
+}

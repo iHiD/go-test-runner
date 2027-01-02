@@ -44,6 +44,8 @@ type fakeCaller struct {
 	replies map[string][]string
 	// stopOn names a call. The caller stops the program shortly after it answers that call.
 	stopOn string
+	// unanswered names a call that never gets a reply.
+	unanswered string
 }
 
 type programRun struct {
@@ -164,7 +166,9 @@ func (c fakeCaller) serve(calls_path string, replies_path string, stop func()) [
 				queues[name] = queue[1:]
 			}
 		}
-		_, _ = fmt.Fprintln(replies, reply)
+		if name != c.unanswered {
+			_, _ = fmt.Fprintln(replies, reply)
+		}
 		if name == c.stopOn {
 			time.AfterFunc(300*time.Millisecond, stop)
 		}
